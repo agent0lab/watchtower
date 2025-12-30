@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Reachability Watchtower (AWS Lambda + EventBridge) for Agent0 SDK
+
+Parameters:
+  ScheduleExpression:
+    Type: String
+    Default: cron(0 3 ? * MON *) # every Monday 03:00 UTC
+    Description: EventBridge schedule expression for weekly runs.
+
+  Chains:
+    Type: String
+    Default: "11155111"
+    Description: Comma-separated chain IDs to scan (e.g. "11155111,84532").
+
+  RpcUrl11155111:
+    Type: String
+    Default: ""
+    Description: RPC URL for chain 11155111 (RPC_URL_11155111).
+
+  RpcUrl84532:
+    Type: String
+    Default: ""
+    Description: RPC URL for chain 84532 (RPC_URL_84532).
+
+  WatchtowerPrivateKeySecretId:
+    Type: String
+    Description: Secrets Manager secret id/arn containing the watchtower EOA private key.
+
+  StarModeEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Enable STAR-gated scanning.
+
+  StarReviewerAddress:
+    Type: String
+    Default: ""
+    Description: Required if StarModeEnabled=true. Address that must have posted tag1=STAR feedback.
+
+  MaxConcurrency:
+    Type: Number
+    Default: 10
+  RequestTimeoutMs:
+    Type: Number
+    Default: 8000
+  ProbeRetries:
+    Type: Number
+    Default: 1
+  IdempotencyWindowDays:
+    Type: Number
+    Default: 7
+
+Resources:
+  IdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: false
+
+  WatchtowerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${WatchtowerFunction}
+      RetentionInDays: 30
+
+  WatchtowerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: WatchtowerDdbSecretsAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                Resource: !GetAtt IdempotencyTable.Arn
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: "*"
+
+  WatchtowerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: agent0-reachability-watchtower
+      Runtime: nodejs20.x
+      Role: !GetAtt WatchtowerRole.Arn
+      Handler: lambda/handler.handler
+      Timeout: 900
+      MemorySize: 1024
+      Environment:
+        Variables:
+          CHAINS: !Ref Chains
+          RPC_URL_11155111: !Ref RpcUrl11155111
+          RPC_URL_84532: !Ref RpcUrl84532
+          WATCHTOWER_PRIVATE_KEY_SECRET_ID: !Ref WatchtowerPrivateKeySecretId
+          DDB_TABLE_NAME: !Ref IdempotencyTable
+          STAR_MODE_ENABLED: !Ref StarModeEnabled
+          STAR_REVIEWER_ADDRESS: !Ref StarReviewerAddress
+          MAX_CONCURRENCY: !Ref MaxConcurrency
+          REQUEST_TIMEOUT_MS: !Ref RequestTimeoutMs
+          PROBE_RETRIES: !Ref ProbeRetries
+          IDEMPOTENCY_WINDOW_DAYS: !Ref IdempotencyWindowDays
+      Code:
+        # Upload output of `npm run build` (watchtower/dist) to Lambda, preserving paths.
+        # For example: zip the `dist/` folder and upload to this function.
+        ZipFile: |
+          exports.handler = async () => { throw new Error("Deploy the built dist/lambda/handler.js bundle. See watchtower/README.md"); }
+
+  WeeklyScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: agent0-reachability-watchtower-weekly
+      ScheduleExpression: !Ref ScheduleExpression
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt WatchtowerFunction.Arn
+          Id: watchtower
+
+  PermissionForEventsToInvokeLambda:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WatchtowerFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt WeeklyScheduleRule.Arn
+
+Outputs:
+  WatchtowerFunctionName:
+    Value: !Ref WatchtowerFunction
+  IdempotencyTableName:
+    Value: !Ref IdempotencyTable
+
+

@@ -1,0 +1,91 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Reachability Watchtower alarms (CloudWatch + SNS email notifications)
+
+Parameters:
+  WatchtowerFunctionName:
+    Type: String
+    Default: agent0-reachability-watchtower
+  AlarmEmail:
+    Type: String
+    Description: Email address to subscribe to the SNS topic for alarms.
+  AlarmNamespace:
+    Type: String
+    Default: Agent0/Watchtower
+
+Resources:
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: agent0-reachability-watchtower-alarms
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: agent0-reachability-watchtower-lambda-errors
+      AlarmDescription: Lambda invocation had errors.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WatchtowerFunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  LambdaDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: agent0-reachability-watchtower-duration-high
+      AlarmDescription: Lambda duration approaching timeout.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WatchtowerFunctionName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 800000 # 800s
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  FeedbackFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: agent0-reachability-watchtower-feedback-failed
+      AlarmDescription: Watchtower saw failures posting feedback (custom EMF metric).
+      Namespace: !Ref AlarmNamespace
+      MetricName: FeedbackFailed
+      Dimensions:
+        - Name: Service
+          Value: ReachabilityWatchtower
+        - Name: ChainId
+          Value: all
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+Outputs:
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic
+
+

@@ -1,0 +1,63 @@
+import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+
+export interface IdempotencyKey {
+  chainId: number;
+  agentId: string;
+  endpointType: string;
+  hostname: string;
+}
+
+export interface RecordSuccessInput extends IdempotencyKey {
+  txHash: string;
+}
+
+export class IdempotencyStore {
+  constructor(
+    private ddb: DynamoDBDocumentClient,
+    private tableName: string,
+    private windowDays: number
+  ) {}
+
+  private key(input: IdempotencyKey): string {
+    return `${input.chainId}:${input.agentId}:${input.endpointType}:${input.hostname}`;
+  }
+
+  async shouldPost(input: IdempotencyKey): Promise<boolean> {
+    const pk = this.key(input);
+    const res = await this.ddb.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: { pk },
+        ConsistentRead: false,
+      })
+    );
+
+    const item = res.Item as { lastSuccessAt?: number } | undefined;
+    if (!item?.lastSuccessAt) return true;
+
+    const windowMs = Math.max(1, this.windowDays) * 24 * 60 * 60 * 1000;
+    const ageMs = Date.now() - item.lastSuccessAt;
+    return ageMs >= windowMs;
+  }
+
+  async recordSuccess(input: RecordSuccessInput): Promise<void> {
+    const pk = this.key(input);
+    await this.ddb.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          pk,
+          chainId: input.chainId,
+          agentId: input.agentId,
+          endpointType: input.endpointType,
+          hostname: input.hostname,
+          lastSuccessAt: Date.now(),
+          lastTxHash: input.txHash,
+        },
+      })
+    );
+  }
+}
+
+

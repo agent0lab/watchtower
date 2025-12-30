@@ -1,0 +1,30 @@
+{
+  "name": "@agent0/watchtower",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reachability Watchtower: weekly A2A/MCP endpoint reachability checks + on-chain ERC-8004 feedback.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "dev": "node --enable-source-maps dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "echo \"(no lint configured)\"",
+    "format": "echo \"(no formatter configured)\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.758.0",
+    "@aws-sdk/client-secrets-manager": "^3.758.0",
+    "@aws-sdk/lib-dynamodb": "^3.758.0",
+    "agent0-sdk": "file:../agent0-ts",
+    "graphql-request": "^7.1.2"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.147",
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.3"
+  }
+}
+
+
