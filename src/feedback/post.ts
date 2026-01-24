@@ -1,41 +1,25 @@
 import type { SDK } from 'agent0-sdk';
-import type { EndpointType } from '../runtime/config.js';
 
-export interface PostReachabilityFeedbackInput {
+export interface PostFeedbackInput {
   agentId: string;
-  endpointType: EndpointType;
-  hostname: string;
-}
-
-function tag1ForType(t: EndpointType): string {
-  return t === 'mcp' ? 'reachability_mcp' : 'reachability_a2a';
+  /**
+   * ERC-8004 (Jan 2026) on-chain fields.
+   * SDK will encode (value,valueDecimals) internally.
+   */
+  value: number | string;
+  tag1?: string;
+  tag2?: string;
+  endpoint?: string;
 }
 
 /**
- * Submit per-endpoint reachability feedback on-chain.
- *
- * Notes:
- * - We post minimal feedback (no IPFS), with tag1/tag2 and score=100.
- * - `agent0-ts` SDK expects tag strings; it will encode as bytes32 (truncating if > 32 bytes).
+ * Submit feedback on-chain using the Agent0 SDK.
+ * Returns txHash when available (newer SDKs include it on the returned Feedback object).
  */
-export async function postReachabilityFeedback(sdk: SDK, input: PostReachabilityFeedbackInput): Promise<string> {
-  const tag1 = tag1ForType(input.endpointType);
-  const tag2 = input.hostname;
-  const score = 100;
-
-  if (typeof sdk.prepareFeedback !== 'function' || typeof sdk.giveFeedback !== 'function') {
-    throw new Error('SDK missing prepareFeedback/giveFeedback');
-  }
-
-  const feedbackFile = sdk.prepareFeedback(input.agentId, score, [tag1, tag2]);
-
-  await sdk.giveFeedback(input.agentId, feedbackFile);
-
-  const txHash = sdk.web3Client.lastTxHash;
-  if (!txHash) {
-    throw new Error('Feedback submitted but SDK web3Client.lastTxHash was not set');
-  }
-  return txHash;
+export async function postFeedback(sdk: SDK, input: PostFeedbackInput): Promise<{ txHash?: string }> {
+  const feedback = await sdk.giveFeedback(input.agentId, input.value, input.tag1, input.tag2, input.endpoint);
+  const txHash = (feedback as any)?.txHash;
+  return { txHash: typeof txHash === 'string' && txHash.length > 0 ? txHash : undefined };
 }
 
 

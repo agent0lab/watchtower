@@ -4,7 +4,7 @@ This folder contains a minimal CloudFormation template and guidance for deployin
 
 ### What you deploy
 
-- Lambda (Node.js 20.x) triggered weekly by EventBridge
+- Lambda (Node.js 20.x) triggered weekly by EventBridge (one Lambda per watchtower role)
 - DynamoDB table for idempotency
 - IAM role allowing:
   - `dynamodb:GetItem`, `dynamodb:PutItem`
@@ -22,7 +22,9 @@ npm run build
 
 This produces:
 
-- `dist/lambda/handler.js` (Lambda handler entrypoint)
+- `dist/reachability.js` (Reachability handler entrypoint)
+- `dist/domainVerification.js` (Domain Verification handler entrypoint; currently a safe no-op)
+- `dist/lambda/handler.js` (backwards-compatible default handler)
 
 ### Package the bundle
 
@@ -43,6 +45,7 @@ aws cloudformation deploy \
   --template-file watchtower/deploy/template.yaml \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides \
+    WatchtowerRole="reachability" \
     WatchtowerPrivateKeySecretId=YOUR_SECRET_ID \
     Chains="11155111" \
     RpcUrl11155111="https://..." \
@@ -55,10 +58,28 @@ The template currently includes an inline placeholder. After creating the stack,
 
 ```bash
 aws lambda update-function-code \
-  --function-name agent0-reachability-watchtower \
+  --function-name agent0-watchtower-reachability \
   --zip-file fileb://watchtower/watchtower-dist.zip
+
+### Deploying multiple watchtowers (multiple roles)
+
+Deploy a separate stack per role by changing `WatchtowerRole` and `--stack-name`:
+
+```bash
+aws cloudformation deploy \
+  --stack-name agent0-watchtower-domainVerification \
+  --template-file watchtower/deploy/template.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    WatchtowerRole="domainVerification" \
+    WatchtowerPrivateKeySecretId=YOUR_SECRET_ID \
+    Chains="11155111" \
+    RpcUrl11155111="https://..." \
+    StarModeEnabled="false"
+```
 ```
 
 If you prefer a single-step deploy, replace the Lambda `Code` block with an S3-based artifact and use CI to upload before stack deploy.
+
 
 

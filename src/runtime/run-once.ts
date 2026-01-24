@@ -2,9 +2,10 @@ import { loadConfigFromEnv } from './config.js';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { runWatchtower } from './watchtower.js';
+import { runRole } from './engine.js';
+import type { RolePlugin } from '../roles/types.js';
 
-export async function runOnce(): Promise<void> {
+export async function runOnce(params: { role: RolePlugin<any, any> }): Promise<void> {
   const cfg = loadConfigFromEnv();
 
   const secrets = new SecretsManagerClient({});
@@ -23,11 +24,13 @@ export async function runOnce(): Promise<void> {
     privateKey = secretString.trim();
   }
 
-  await runWatchtower({
+  await runRole({
     cfg,
     privateKey,
     ddb,
+    role: params.role,
   });
 }
+
 
 

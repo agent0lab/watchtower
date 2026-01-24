@@ -1,8 +1,10 @@
 ## Reachability Watchtower
 
-Standalone service that runs weekly and checks whether Agent0 **A2A** and **MCP** endpoints are reachable. If reachable, it posts a public, on-chain ERC-8004 feedback message advertising reachability.
+Standalone service that runs weekly and checks whether Agent0 **web**, **A2A**, and **MCP** endpoints are reachable. If reachable, it posts a public, on-chain ERC-8004 feedback message advertising reachability.
 
 This is designed to be **low-maintenance** and deployed as **AWS Lambda + EventBridge schedule**, with **CloudWatch** observability and **DynamoDB** idempotency.
+
+> This repo is **multi-role**: Reachability is implemented today, and additional watchtowers (e.g. domain verification) can be deployed as separate Lambda functions from the same `watchtower/` codebase/bundle.
 
 ---
 
@@ -12,18 +14,19 @@ This is designed to be **low-maintenance** and deployed as **AWS Lambda + EventB
 
 - Weekly, for each configured chain:
   - Load agents from the chain’s Agent0 subgraph (SDK defaults).
-  - Extract each agent’s `registrationFile.a2aEndpoint` and `registrationFile.mcpEndpoint`.
+  - Extract each agent’s `registrationFile.webEndpoint`, `registrationFile.a2aEndpoint`, and `registrationFile.mcpEndpoint`.
   - Probe reachability (HTTP-level).
   - If reachable, post ERC-8004 feedback on-chain:
     - **agentId** = the agent being checked (`chainId:agentId`)
     - **clientAddress** = the watchtower wallet address
-    - **tag1** = `reachability_a2a` or `reachability_mcp`
-    - **tag2** = `endpoint.com` (hostname extracted from the endpoint URL)
-    - **score** = `100`
+    - **tag1** = `reachable`
+    - **tag2** = `web` or `a2a` or `mcp`
+    - **value** = `1`
+    - **valueDecimals** = `0`
+    - **endpoint** = full normalized URL (e.g. `https://endpoint.com/path`)
 
 ### Non-goals (current)
 
-- Web endpoint checking (explicitly ignored for now).
 - Horizontal scaling / fan-out (single scheduled Lambda invocation is intended).
 - Protocol-level “deep” A2A/MCP handshakes (optional future improvement).
 
@@ -49,7 +52,7 @@ This lets you curate which agents are scanned without maintaining a separate all
 
 The watchtower stores a record keyed by:
 
-- `(chainId, agentId, endpointType, hostname)`
+- `(roleId, chainId, agentId, endpointType, hostname)`
 
 If a success was recorded within the last `IDEMPOTENCY_WINDOW_DAYS` (default 7), the watchtower skips posting again.
 
@@ -59,7 +62,7 @@ If a success was recorded within the last `IDEMPOTENCY_WINDOW_DAYS` (default 7),
 
 ### Components
 
-- **Controller** (`src/runtime/watchtower.ts`)
+- **Controller/engine** (`src/runtime/engine.ts` + role plugins under `src/roles/`)
   - Loops over configured chains
   - Optional STAR allowlist query (per chain)
   - Fetch agents + endpoints from subgraph
@@ -67,7 +70,7 @@ If a success was recorded within the last `IDEMPOTENCY_WINDOW_DAYS` (default 7),
   - Posts feedback and writes idempotency records
 
 - **Subgraph ingestion** (`src/subgraph/agents.ts`)
-  - Uses a direct GraphQL query to fetch `agents { id registrationFile { mcpEndpoint a2aEndpoint } }`
+  - Uses a direct GraphQL query to fetch `agents { id registrationFile { webEndpoint mcpEndpoint a2aEndpoint } }`
   - Uses a direct GraphQL query for STAR gating (exact `tag1="STAR"` match)
 
 - **Reachability probe** (`src/checks/reachability.ts`)
@@ -167,6 +170,8 @@ node dist/index.js
 
 For Lambda, the handler entrypoint is:
 
-- `dist/lambda/handler.js` (export: `handler`)
+- `dist/reachability.js` (export: `handler`)  ✅ recommended
+- `dist/domainVerification.js` (export: `handler`) (currently safe no-op)
+- `dist/lambda/handler.js` (export: `handler`) (backwards-compatible default)
 
 

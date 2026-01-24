@@ -1,7 +1,13 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Reachability Watchtower (AWS Lambda + EventBridge) for Agent0 SDK
+Description: Agent0 Watchtower (AWS Lambda + EventBridge) - role-based deployments from a shared bundle
 
 Parameters:
+  WatchtowerRole:
+    Type: String
+    Default: reachability
+    AllowedValues: ["reachability", "domainVerification"]
+    Description: Which watchtower role to deploy. Each role should be deployed as a separate Lambda/stack.
+
   ScheduleExpression:
     Type: String
     Default: cron(0 3 ? * MON *) # every Monday 03:00 UTC
@@ -71,7 +77,7 @@ Resources:
       LogGroupName: !Sub /aws/lambda/${WatchtowerFunction}
       RetentionInDays: 30
 
-  WatchtowerRole:
+  WatchtowerIamRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -101,10 +107,10 @@ Resources:
   WatchtowerFunction:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: agent0-reachability-watchtower
+      FunctionName: !Sub agent0-watchtower-${WatchtowerRole}
       Runtime: nodejs20.x
-      Role: !GetAtt WatchtowerRole.Arn
-      Handler: lambda/handler.handler
+      Role: !GetAtt WatchtowerIamRole.Arn
+      Handler: !FindInMap [RoleConfig, !Ref WatchtowerRole, Handler]
       Timeout: 900
       MemorySize: 1024
       Environment:
@@ -129,7 +135,7 @@ Resources:
   WeeklyScheduleRule:
     Type: AWS::Events::Rule
     Properties:
-      Name: agent0-reachability-watchtower-weekly
+      Name: !Sub agent0-watchtower-${WatchtowerRole}-weekly
       ScheduleExpression: !Ref ScheduleExpression
       State: ENABLED
       Targets:
@@ -149,5 +155,13 @@ Outputs:
     Value: !Ref WatchtowerFunction
   IdempotencyTableName:
     Value: !Ref IdempotencyTable
+
+Mappings:
+  RoleConfig:
+    reachability:
+      Handler: ./reachability.handler
+    domainVerification:
+      Handler: ./domainVerification.handler
+
 
 

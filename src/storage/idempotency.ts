@@ -2,10 +2,11 @@ import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 
 export interface IdempotencyKey {
+  roleId: string;
   chainId: number;
   agentId: string;
-  endpointType: string;
-  hostname: string;
+  targetType: string;
+  targetKey: string;
 }
 
 export interface RecordSuccessInput extends IdempotencyKey {
@@ -20,7 +21,7 @@ export class IdempotencyStore {
   ) {}
 
   private key(input: IdempotencyKey): string {
-    return `${input.chainId}:${input.agentId}:${input.endpointType}:${input.hostname}`;
+    return `${input.roleId}:${input.chainId}:${input.agentId}:${input.targetType}:${input.targetKey}`;
   }
 
   async shouldPost(input: IdempotencyKey): Promise<boolean> {
@@ -48,10 +49,11 @@ export class IdempotencyStore {
         TableName: this.tableName,
         Item: {
           pk,
+          roleId: input.roleId,
           chainId: input.chainId,
           agentId: input.agentId,
-          endpointType: input.endpointType,
-          hostname: input.hostname,
+          targetType: input.targetType,
+          targetKey: input.targetKey,
           lastSuccessAt: Date.now(),
           lastTxHash: input.txHash,
         },
@@ -59,5 +61,6 @@ export class IdempotencyStore {
     );
   }
 }
+
 
 

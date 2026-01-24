@@ -1,10 +1,11 @@
 import { runOnce } from './runtime/run-once.js';
+import { reachabilityRole } from './roles/reachability/role.js';
 
 /**
  * Local entrypoint: `npm run build && npm run dev`
  * In AWS Lambda, we invoke `handler()` from `src/lambda/handler.ts` instead.
  */
-runOnce()
+runOnce({ role: reachabilityRole })
   .then(() => {
     // eslint-disable-next-line no-console
     console.log(JSON.stringify({ level: 'info', msg: 'watchtower_run_completed' }));
@@ -21,5 +22,6 @@ runOnce()
     );
     process.exit(1);
   });
+
 
 

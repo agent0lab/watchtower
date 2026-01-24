@@ -6,7 +6,7 @@ export interface AgentEndpoints {
    */
   agentId: string;
   endpoints: Array<{
-    type: 'mcp' | 'a2a';
+    type: 'mcp' | 'a2a' | 'web';
     url: string;
     hostname: string;
   }>;
@@ -53,6 +53,7 @@ export async function loadAgentEndpointsFromSubgraph(
           registrationFile {
             mcpEndpoint
             a2aEndpoint
+            webEndpoint
           }
         }
       }
@@ -61,7 +62,11 @@ export async function loadAgentEndpointsFromSubgraph(
     const data = await subgraph.query<{
       agents: Array<{
         id: string;
-        registrationFile?: { mcpEndpoint?: string | null; a2aEndpoint?: string | null } | null;
+        registrationFile?: {
+          mcpEndpoint?: string | null;
+          a2aEndpoint?: string | null;
+          webEndpoint?: string | null;
+        } | null;
       }>;
     }>(query, { first: pageSize, skip });
 
@@ -74,9 +79,11 @@ export async function loadAgentEndpointsFromSubgraph(
       const endpoints: AgentEndpoints['endpoints'] = [];
       const mcp = a.registrationFile?.mcpEndpoint?.trim();
       const a2a = a.registrationFile?.a2aEndpoint?.trim();
+      const web = a.registrationFile?.webEndpoint?.trim();
 
       if (mcp) endpoints.push({ type: 'mcp', url: mcp, hostname: hostnameForUrl(mcp) });
       if (a2a) endpoints.push({ type: 'a2a', url: a2a, hostname: hostnameForUrl(a2a) });
+      if (web) endpoints.push({ type: 'web', url: web, hostname: hostnameForUrl(web) });
 
       if (endpoints.length > 0) out.push({ agentId: a.id, endpoints });
     }

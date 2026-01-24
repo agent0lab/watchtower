@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# Bundler / tool caches
+.cache/
+.turbo/
+.parcel-cache/
+
+# AWS / IaC local artifacts
+.aws-sam/
+.serverless/
+.terraform/
+
+# Environment files / secrets
+.env
+.env.*
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing / coverage
+coverage/
+.nyc_output/
+
+# Release / build artifacts (large binaries)
+*.zip
+*.tar
+*.tar.gz
+
+# Lockfiles (repo convention: ignore)
+package-lock.json
+yarn.lock
+.pnp.*
+
+

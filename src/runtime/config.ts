@@ -1,4 +1,4 @@
-export type EndpointType = 'mcp' | 'a2a';
+export type EndpointType = 'mcp' | 'a2a' | 'web';
 
 export interface WatchtowerConfig {
   chains: number[];
@@ -94,5 +94,6 @@ export function loadConfigFromEnv(): WatchtowerConfig {
     probeRetries: Number.isFinite(probeRetries) ? probeRetries : 1,
   };
 }
+
 
 
